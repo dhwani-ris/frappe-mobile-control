@@ -23,6 +23,7 @@ from .helpers.mobile_config import get_mobile_configuration_payload
 from .helpers.permissions import get_user_permissions as get_user_permissions_data
 from .helpers.refresh_token import create_refresh_token
 from .helpers.refresh_token import get_valid_refresh_token_doc
+from .helpers.refresh_token import revoke_refresh_token
 from .helpers.refresh_token import revoke_refresh_tokens_for_user
 from .helpers.refresh_token import rotate_refresh_token
 from .helpers.response_builder import build_auth_response
@@ -231,15 +232,24 @@ def login(username: str | None = None, password: str | None = None) -> None:
 
 
 @frappe.whitelist(methods=["POST"])
-def logout() -> dict[str, str]:
-	"""Mobile app logout handler."""
+def logout(refresh_token: str | None = None) -> dict[str, str]:
+	"""Mobile app logout handler: signs out the calling device only.
+
+	Every device logged in as a user carries the same api_key/api_secret inside its access
+	token, so clearing them here also signed out the user's other phones, whose next request
+	then failed as Guest. Unless single device login is on, the credentials are kept and only
+	the refresh token the client sends (its own) is revoked.
+	"""
 	try:
 		user = frappe.get_doc("User", frappe.session.user)
-		revoke_refresh_tokens_for_user(user)
+		if frappe.db.get_single_value("Mobile Configuration", "single_device_login"):
+			revoke_refresh_tokens_for_user(user)
+			user.api_key = None
+			user.api_secret = None
+			user.save(ignore_permissions=True)
+		elif refresh_token:
+			revoke_refresh_token(user, refresh_token)
 		record_client_event(EVENT_LOGOUT, user=user.name)
-		user.api_key = None
-		user.api_secret = None
-		user.save(ignore_permissions=True)
 		return {"message": _("Logged out successfully")}
 	except Exception as e:
 		frappe.log_error(f"Mobile Logout Error: {e}")

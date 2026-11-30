@@ -180,7 +180,7 @@ def _upsert_device_log(user: str, info: dict[str, Any], event: str, now: Any) ->
 	if event == EVENT_LOGIN:
 		values["last_login"] = now
 
-	# Login and refresh both mint a refresh token; logout revokes every token for the user.
+	# Login and refresh both mint a refresh token; logout ends the device's session.
 	if event in (EVENT_LOGIN, EVENT_TOKEN_REFRESH):
 		values["session_active"] = 1
 		values["token_expires_at"] = add_days(now, REFRESH_TOKEN_TTL_DAYS)

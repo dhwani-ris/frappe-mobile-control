@@ -74,6 +74,21 @@ def rotate_refresh_token(token_doc: dict[str, Any], user: Any) -> str:
 	return create_refresh_token(user)
 
 
+def revoke_refresh_token(user: Any, refresh_token: str) -> None:
+	"""Revoke one of the user's refresh tokens (the logging-out device's own)."""
+	token_name = frappe.db.get_value(
+		"Mobile Refresh Token",
+		{"user": user.name, "token_hash": hash_refresh_token(refresh_token), "revoked": 0},
+		"name",
+	)
+	if token_name:
+		frappe.db.set_value(
+			"Mobile Refresh Token",
+			token_name,
+			{"revoked": 1, "last_used": now_datetime()},
+		)
+
+
 def revoke_refresh_tokens_for_user(user: Any) -> None:
 	"""Revoke all active refresh tokens for a user."""
 	token_names = frappe.get_all(
