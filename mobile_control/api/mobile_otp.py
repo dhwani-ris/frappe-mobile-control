@@ -62,18 +62,20 @@ def generate_mobile_otp(user: str) -> tuple[int, str]:
 
 
 def cache_mobile_otp_data(user: str, token: int, otp_secret: str, tmp_id: str) -> None:
-	"""Store OTP token, user and otp_secret in cache keyed by tmp_id for verification. Uses token_expiry or 300s."""
-	pipeline = frappe.cache.pipeline()
+	"""Store OTP token, user and otp_secret in cache keyed by tmp_id for verification. Uses token_expiry or 300s.
 
+	Written with `frappe.cache.set_value` (site-prefixed keys), as frappe.twofactor.cache_2fa_data does:
+	verification goes through frappe.twofactor.confirm_otp_token, which reads them with
+	`frappe.cache.get_value`. Raw `pipeline.set` keys have no site prefix, so the OTP was never found
+	and every verify ended in "Login session expired"."""
 	expiry_time = frappe.flags.token_expiry or 300
-	pipeline.set(tmp_id + "_token", token, expiry_time)
+	frappe.cache.set_value(tmp_id + "_token", token, expires_in_sec=expiry_time)
 
 	user = str(user) if user else ""
 	otp_secret = str(otp_secret) if otp_secret else ""
 
 	for k, v in {"_usr": user, "_otp_secret": otp_secret}.items():
-		pipeline.set(f"{tmp_id}{k}", v, expiry_time)
-	pipeline.execute()
+		frappe.cache.set_value(f"{tmp_id}{k}", v, expires_in_sec=expiry_time)
 
 
 def send_mobile_login_otp(user: str, mobile_no: str) -> dict[str, str]:
